@@ -128,7 +128,7 @@ footer{text-align:center;color:var(--muted);font-size:.8rem;padding:6px 0 30px}
 <header class="hero">
   <div class="hero-in">
     <div class="logo"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5.5 12a10 10 0 0 1 13 0"/><path d="M9 15.5a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1.3" fill="#fff"/></svg></div>
-    <div style="flex:1"><h1><span id="brandName">APP-NET</span> <span style="opacity:.8;font-weight:600">· APP-NET</span></h1><p>Panel admin daftar MAC HP · <span id="brandSub">3 cabang</span></p></div>
+    <div style="flex:1"><h1><span id="brandName">APP-NET</span> <span style="opacity:.8;font-weight:600">· APP-NET</span></h1><p><span id="brandLead">Panel admin daftar MAC HP</span> · <span id="brandSub">3 cabang</span></p></div>
     <div id="whoBox" class="hidden" style="text-align:right"><div style="font-weight:700" id="whoName"></div><div style="opacity:.8;font-size:.85rem" id="whoRole"></div></div>
   </div>
   <div class="cabbar hidden" id="cabBar"><span class="lbl">Cabang:</span></div>
@@ -136,8 +136,26 @@ footer{text-align:center;color:var(--muted);font-size:.8rem;padding:6px 0 30px}
 
 <div class="wrap">
   <!-- ================= LOGIN ================= -->
-  <section id="loginBox" class="card" style="max-width:420px;margin:0 auto">
-    <h2>Masuk</h2>
+  <section id="loginBox" class="card" style="max-width:440px;margin:0 auto">
+    <div class="seg" id="loginMode">
+      <label><input type="radio" name="lmode" value="voucher"> 🎟️ Pelanggan</label>
+      <label><input type="radio" name="lmode" value="admin"> 🔑 Admin</label>
+    </div>
+    <!-- Masuk pakai kode voucher (pelanggan) -->
+    <div id="lmVoucher">
+      <h2 style="margin-top:16px">Masuk dengan Kode Voucher</h2>
+      <p class="sub">Masukkan kode voucher untuk mendaftarkan HP dan melihat sisa kuota. Voucher berlaku di semua lokasi: APP-BHP, APP-KHL2, dan APP-BSI.</p>
+      <form id="fVcLogin" autocomplete="off">
+        <label>Kode voucher</label>
+        <input name="kode" class="mono" required maxlength="20" autocapitalize="characters" spellcheck="false" placeholder="ABCD-2345" style="font-size:1.25rem;letter-spacing:3px;text-transform:uppercase;text-align:center">
+        <div style="margin-top:16px"><button class="btn" type="submit" style="width:100%;justify-content:center">Masuk</button></div>
+        <div id="mVcLogin" class="msg"></div>
+      </form>
+      <p class="hint" style="margin-top:14px">💡 HP yang belum terdaftar belum bisa memakai WiFi. Buka halaman ini dengan <b>data seluler</b> dulu.</p>
+    </div>
+    <!-- Masuk admin / operator -->
+    <div id="lmAdmin" class="hidden">
+    <h2 style="margin-top:16px">Masuk Admin</h2>
     <p class="sub">Pilih cabang, lalu masuk dengan akun yang sudah didaftarkan admin.</p>
     <form id="fLogin" autocomplete="on">
       <label>Cabang</label>
@@ -149,6 +167,48 @@ footer{text-align:center;color:var(--muted);font-size:.8rem;padding:6px 0 30px}
       <div style="margin-top:16px"><button class="btn" type="submit" style="width:100%;justify-content:center">Masuk</button></div>
       <div id="mLogin" class="msg"></div>
     </form>
+    </div>
+  </section>
+
+  <!-- ================= HALAMAN PELANGGAN VOUCHER ================= -->
+  <section id="vcApp" class="hidden" style="max-width:660px;margin:0 auto">
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+        <div><div class="hint">Kode voucher</div><div class="mono" style="font-size:1.4rem;font-weight:800;letter-spacing:2px" id="vcKodeTxt"></div><div class="hint" id="vcPaket"></div></div>
+        <div style="text-align:right"><span id="vcStatus" class="pill"></span><div><button class="btn sm ghost" id="vcKeluar" type="button" style="margin-top:8px">Keluar</button></div></div>
+      </div>
+      <div class="grid-kpi" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin:14px 0 0">
+        <div class="kpi blue"><div class="l">Sisa kuota</div><div class="v" id="vcSisa">–</div><div class="d" id="vcSisaD"></div></div>
+        <div class="kpi"><div class="l">Masa aktif</div><div class="v" id="vcSampai" style="font-size:1.05rem">–</div><div class="d" id="vcSampaiD"></div></div>
+        <div class="kpi"><div class="l">HP terdaftar</div><div class="v" id="vcJml">–</div><div class="d" id="vcKec"></div></div>
+      </div>
+      <div id="vcInfo" class="msg"></div>
+    </div>
+    <div class="card">
+      <h2>📱 HP Terdaftar</h2>
+      <p class="sub">HP di bawah ini bisa konek WiFi APP-NET di semua lokasi selama voucher masih aktif.</p>
+      <div class="list" id="vcHp"></div>
+    </div>
+    <div class="card" id="vcTambahBox">
+      <h2>➕ Daftarkan HP</h2>
+      <p class="sub" id="vcTambahSub"></p>
+      <form id="fVcTambah" autocomplete="off">
+        <div id="vcNamaBox" class="row">
+          <div><label>Nama Anda</label><input name="nama" maxlength="40" placeholder="Nama"></div>
+          <div><label>No. HP / WA (opsional)</label><input name="hp" maxlength="20" inputmode="tel" placeholder="08xxxxxxxxxx"></div>
+        </div>
+        <div class="row">
+          <div><label>MAC Address WiFi HP</label><input name="mac" class="mono" required placeholder="A4:5E:60:12:34:56"></div>
+          <div><label>Nama HP (opsional)</label><input name="nama_hp" maxlength="30" placeholder="contoh: HP Ani"></div>
+        </div>
+        <div style="margin-top:14px"><button class="btn" type="submit" style="width:100%;justify-content:center">Daftarkan HP</button></div>
+        <div id="mVcTambah" class="msg"></div>
+      </form>
+      <details style="margin-top:12px"><summary>Cara melihat MAC Address HP</summary>
+        <ol><li><b>Android:</b> Pengaturan → WiFi → ⚙️ di samping WiFi APP-NET → <b>Privasi</b> → pilih <b>MAC perangkat</b> (bukan MAC acak), lalu salin <b>Alamat MAC</b>.</li>
+        <li><b>iPhone:</b> Pengaturan → Wi-Fi → ⓘ → <b>Alamat Wi-Fi Pribadi</b> = <b>Mati</b>, lalu salin <b>Alamat Wi-Fi</b>.</li></ol>
+        <p class="hint">⚠️ Wajib pakai <b>MAC perangkat</b>, bukan MAC acak. MAC acak berbeda di tiap lokasi WiFi, jadi voucher tidak akan jalan di lokasi lain.</p></details>
+    </div>
   </section>
 
   <!-- ================= APLIKASI ================= -->
@@ -159,6 +219,7 @@ footer{text-align:center;color:var(--muted);font-size:.8rem;padding:6px 0 30px}
       <button data-sub="pemakaian">📶 Pemakaian</button>
       <button data-sub="pelanggan">📱 Pelanggan</button>
       <button data-sub="pembayaran">💰 Pembayaran</button>
+      <button data-sub="voucher">🎟️ Voucher</button>
       <button data-sub="kecepatan" data-role="admin">⚡ Kecepatan</button>
       <button data-sub="backup" data-role="admin">🗄️ Backup</button>
       <button id="bLogout" style="margin-left:auto">Keluar</button>
@@ -300,6 +361,54 @@ footer{text-align:center;color:var(--muted);font-size:.8rem;padding:6px 0 30px}
           <thead><tr><th>Tanggal</th><th>Pelanggan</th><th>Nominal</th><th>Status</th><th>Masa aktif s/d</th><th>Catatan</th><th></th></tr></thead>
           <tbody id="tbBayar"></tbody>
         </table></div>
+      </div>
+    </div>
+
+    <!-- VOUCHER -->
+    <div id="s-voucher" class="hidden">
+      <div class="grid-kpi">
+        <div class="kpi blue"><div class="l">Terjual bulan ini</div><div class="v money" id="vJual">–</div><div class="d" id="vJualD"></div></div>
+        <div class="kpi"><div class="l">Belum dipakai</div><div class="v" id="vBaru">–</div><div class="d">siap dijual</div></div>
+        <div class="kpi"><div class="l">Aktif</div><div class="v" id="vAktif">–</div><div class="d" id="vAktifD"></div></div>
+        <div class="kpi"><div class="l">Habis / diblokir</div><div class="v" id="vHabis">–</div><div class="d" id="vHabisD"></div></div>
+      </div>
+      <div class="card" data-role="operator">
+        <h2>🎟️ Buat Voucher</h2>
+        <p class="sub">Voucher berlaku di <b>semua cabang</b>. Pelanggan masuk pakai kode voucher, lalu mendaftarkan MAC HP sendiri. Penjualan dicatat <b>Lunas</b> di cabang <b class="vcCabNm"></b> saat voucher pertama kali dipakai.</p>
+        <form id="fVc" autocomplete="off">
+          <label>Pilih paket cepat</label>
+          <div class="chips" id="vcPaketChips"></div>
+          <div class="row3">
+            <div><label>Nama paket</label><input name="paket" required maxlength="40" placeholder="20GB 1 Bulan"></div>
+            <div><label>Harga (Rp)</label><input name="harga" class="rpIn" type="text" inputmode="numeric" autocomplete="off" placeholder="0"></div>
+            <div><label>Masa aktif (sejak dipakai)</label><select name="hari" class="hariSel"><option value="0.125">3 jam</option><option value="1">1 hari</option><option value="3">3 hari</option><option value="7">7 hari</option><option value="14">14 hari</option><option value="20">20 hari</option><option value="30" selected>1 bulan (30 hari)</option><option value="60">2 bulan (60 hari)</option><option value="90">3 bulan (90 hari)</option><option value="0">Tanpa batas waktu</option><option value="lain">Lainnya (isi sendiri)…</option></select><input class="hariLain hidden" type="number" min="1" placeholder="jumlah hari" style="margin-top:6px"></div>
+          </div>
+          <div class="row3">
+            <div><label>Kuota (GB)</label><input name="kuota_gb" type="number" min="0" step="0.5" placeholder="0 = tanpa batas kuota"></div>
+            <div><label>Maksimal HP</label><select name="maks_hp"><option value="1">1 HP</option><option value="2">2 HP</option><option value="3">3 HP</option><option value="4">4 HP</option><option value="5">5 HP</option><option value="6">6 HP</option></select></div>
+            <div><label>Kecepatan</label><select name="kecepatan"></select></div>
+          </div>
+          <div class="row3">
+            <div><label>Jumlah voucher</label><input name="jumlah" type="number" min="1" max="200" value="1"></div>
+            <div><label>Catatan (opsional)</label><input name="catatan" maxlength="80" placeholder="mis. titip di warung"></div>
+            <div style="display:flex;align-items:flex-end"><button class="btn" type="submit" style="width:100%;justify-content:center;margin-top:12px">Buat Voucher</button></div>
+          </div>
+          <div id="mVcBuat" class="msg"></div>
+          <div id="vcBaruBox" class="hidden" style="margin-top:10px"><div class="chips" id="vcBaruList"></div><button class="btn ghost" type="button" id="vcCetakBaru" style="margin-top:10px">🖨️ Cetak voucher ini</button></div>
+        </form>
+      </div>
+      <div class="card">
+        <div class="toolbar">
+          <input id="vq" placeholder="Cari kode, paket, nama, MAC…">
+          <select id="vStatus"><option value="">Semua</option><option value="baru">Belum dipakai</option><option value="aktif">Aktif</option><option value="habis">Habis</option><option value="nonaktif">Diblokir</option></select>
+          <button class="btn ghost" id="vReload" type="button">↻</button>
+          <button class="btn ghost" id="vCetak" type="button">🖨️ Cetak yang belum dipakai</button>
+        </div>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Kode</th><th>Paket</th><th>Status</th><th>Kuota</th><th>HP</th><th>Masa aktif</th><th>Dibuat</th><th>Aksi</th></tr></thead>
+          <tbody id="tbVc"></tbody>
+        </table></div>
+        <p class="hint" style="margin-top:10px">Kuota dihitung dari laporan router (download + upload) di semua cabang, diperbarui ±10 menit sekali. Begitu kuota atau masa aktif habis, HP otomatis terputus.</p>
       </div>
     </div>
 
@@ -533,7 +642,7 @@ $("#fLogin").onsubmit=async e=>{
 function start(user){
   const izin=aksesCab(user);
   if(!izin.includes(cabang)){ token=""; try{localStorage.removeItem("macToken")}catch(e){} return show($("#mLogin"),"bad","Akun "+user.username+" tidak punya akses ke cabang "+cabNow().nama+"."); }
-  me=user; $("#loginBox").classList.add("hidden"); $("#app").classList.remove("hidden");
+  me=user; $("#loginBox").classList.add("hidden"); $("#vcApp").classList.add("hidden"); $("#app").classList.remove("hidden");
   $("#whoBox").classList.remove("hidden"); $("#whoName").textContent=me.nama||me.username;
   $("#whoRole").textContent=me.username+" · "+({admin:"Admin",operator:"Operator",lihat:"Lihat saja"}[me.role]||me.role);
   $$("[data-role]").forEach(el=>el.classList.toggle("hidden",!bisa(el.dataset.role)));
@@ -546,6 +655,7 @@ function start(user){
 function logout(msg){
   token=""; me=null; try{localStorage.removeItem("macToken")}catch(e){}
   $("#app").classList.add("hidden"); $("#whoBox").classList.add("hidden"); $("#cabBar").classList.add("hidden"); $("#loginBox").classList.remove("hidden");
+  setMode("admin");
   if(msg) show($("#mLogin"),"warn",msg);
 }
 $("#bLogout").onclick=()=>logout();
@@ -554,14 +664,100 @@ $("#loginCab").innerHTML=CABANG.map(c=>`<option value="${c.id}">${esc(c.nama)} �
 $("#loginCab").onchange=e=>setCabang(e.target.value);
 $("#cabBar").onclick=e=>{ const b=e.target.closest("[data-cab]"); if(b) setCabang(b.dataset.cab); };
 renderCabang();
-(async()=>{ if(!token) return; const j=await api("/saya"); if(j.ok) start(j.user); })();
+
+// ---------- Pilihan masuk: Pelanggan (voucher) / Admin ----------
+function setMode(m){
+  if(m!=="admin") m="voucher";
+  $$("#loginMode input").forEach(i=>i.checked=i.value===m);
+  $("#lmVoucher").classList.toggle("hidden",m!=="voucher"); $("#lmAdmin").classList.toggle("hidden",m!=="admin");
+  try{localStorage.setItem("loginMode",m)}catch(e){}
+}
+$$("#loginMode input").forEach(i=>i.onchange=()=>setMode(i.value));
+let modeAwal="voucher"; try{ modeAwal=localStorage.getItem("loginMode")||"voucher"; }catch(e){}
+setMode(modeAwal);
+
+// ---------- Pelanggan voucher ----------
+const normKode=s=>String(s||"").toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,16);
+const fmtKode=k=>k&&k.length===8?k.slice(0,4)+"-"+k.slice(4):(k||"");
+const hariTxt=h=>!h?"Tanpa batas":h<1?Math.round(h*24)+" jam":(Math.round(h*100)/100)+" hari";
+const VSTAT={baru:["p-menunggu","belum dipakai"],aktif:["p-aktif","aktif"],habis:["p-habis","habis"],nonaktif:["p-nonaktif","diblokir"]};
+const vPill=s=>`<span class="pill ${(VSTAT[s]||VSTAT.nonaktif)[0]}">${(VSTAT[s]||[0,s])[1]}</span>`;
+const kuotaBar=(pakai,kuota)=>`<div style="height:8px;border-radius:4px;background:#e8eefc;margin-top:6px"><div style="height:8px;border-radius:4px;background:${pakai>=kuota?"var(--bad)":pakai>=kuota*.8?"var(--warn)":"var(--pri)"};width:${Math.min(100,Math.max(2,Math.round(pakai/kuota*100)))}%"></div></div>`;
+let vcKode="", vcData=null; try{vcKode=localStorage.getItem("vcKode")||""}catch(e){}
+const vcApi=(p,body={})=>api("/v/"+p,{method:"POST",body:JSON.stringify({kode:vcKode,...body})});
+$("#fVcLogin").onsubmit=async e=>{
+  e.preventDefault(); const f=e.target, btn=f.querySelector("button"), m=$("#mVcLogin");
+  const k=normKode(f.kode.value); if(k.length<6) return show(m,"bad","Kode voucher terlalu pendek.");
+  btn.disabled=true; vcKode=k; const j=await vcApi("masuk"); btn.disabled=false;
+  if(!j.ok){ vcKode=""; return show(m,"bad",j.pesan); }
+  m.className="msg"; f.kode.value=""; try{localStorage.setItem("vcKode",k)}catch(e){}
+  showVc(j);
+};
+function showVc(j){
+  $("#loginBox").classList.add("hidden"); $("#vcApp").classList.remove("hidden");
+  $("#brandName").textContent="Voucher WiFi"; $("#brandLead").textContent="Portal pelanggan"; $("#brandSub").textContent="berlaku di semua lokasi APP-NET"; document.title="Voucher WiFi APP-NET";
+  renderVc(j);
+}
+function renderVc(j){
+  vcData=j; const v=j.voucher, hp=j.hp, st=v.status;
+  $("#vcKodeTxt").textContent=fmtKode(v.kode);
+  $("#vcPaket").textContent=[v.paket,v.nama].filter(Boolean).join(" · ");
+  $("#vcStatus").outerHTML=vPill(st).replace("<span ",'<span id="vcStatus" ');
+  if(v.kuota>0){ $("#vcSisa").textContent=bytes(Math.max(0,v.kuota-v.terpakai)); $("#vcSisaD").innerHTML="terpakai "+bytes(v.terpakai)+" dari "+bytes(v.kuota)+kuotaBar(v.terpakai,v.kuota).replace("#e8eefc","rgba(255,255,255,.25)"); }
+  else { $("#vcSisa").textContent="Tanpa batas"; $("#vcSisaD").textContent=v.terpakai?"terpakai "+bytes(v.terpakai):""; }
+  if(st==="baru"){ $("#vcSampai").textContent=hariTxt(v.hari); $("#vcSampaiD").textContent="dihitung mulai HP pertama didaftarkan"; }
+  else if(v.sampai){ const ms=Date.parse(v.sampai)-Date.now(); $("#vcSampai").textContent=tglJam(v.sampai); $("#vcSampaiD").textContent=ms<=0?"sudah lewat":ms<86400000?"sisa "+Math.ceil(ms/3600000)+" jam":"sisa "+Math.ceil(ms/86400000)+" hari"; }
+  else { $("#vcSampai").textContent="Tanpa batas"; $("#vcSampaiD").textContent=""; }
+  $("#vcJml").textContent=hp.length+" / "+v.maks_hp; $("#vcKec").textContent=v.kecepatan&&v.kecepatan!=="0/0"?"kecepatan "+rateTxt(v.kecepatan):"";
+  const info=$("#vcInfo");
+  if(st==="baru") show(info,"warn","Voucher belum dipakai. Daftarkan HP pertama di bawah untuk mengaktifkannya. Masa aktif mulai dihitung saat itu.");
+  else if(st==="habis") show(info,"bad","Voucher ini sudah habis"+(v.kuota>0&&v.terpakai>=v.kuota?" (kuota terpakai semua)":" (masa aktif lewat)")+". Silakan beli voucher baru ke admin.");
+  else if(st==="nonaktif") show(info,"bad","Voucher ini sedang diblokir. Silakan hubungi admin.");
+  else info.className="msg";
+  const boleh=st==="aktif"||st==="baru";
+  $("#vcHp").innerHTML=hp.length?hp.map(h=>`<div class="li"><div><b>${esc(h.nama)}</b><div class="hint mono">${esc(h.mac)}${h.acak?' · <span class="flag">⚠ MAC acak</span>':""}</div></div>${boleh?`<button class="btn sm red" type="button" data-vh="${esc(h.mac)}">Hapus</button>`:""}</div>`).join(""):'<div class="empty">Belum ada HP. Daftarkan di bawah.</div>';
+  const penuh=hp.length>=v.maks_hp;
+  $("#vcTambahBox").classList.toggle("hidden",!boleh);
+  $("#vcNamaBox").classList.toggle("hidden",st!=="baru");
+  $("#fVcTambah button[type=submit]").disabled=penuh;
+  $("#vcTambahSub").textContent=penuh?"Sudah "+v.maks_hp+" HP (maksimal). Hapus salah satu HP di atas kalau mau ganti HP.":"Masih bisa menambah "+(v.maks_hp-hp.length)+" HP lagi.";
+}
+$("#fVcTambah").onsubmit=async e=>{
+  e.preventDefault(); const f=e.target, m=$("#mVcTambah"), mac=normMac(f.mac.value);
+  if(!mac) return show(m,"bad","Format MAC tidak valid. Contoh: A4:5E:60:12:34:56");
+  if(isRandom(mac)&&!confirm("MAC ini terlihat seperti MAC ACAK (Privasi).\nMAC acak berbeda di tiap lokasi WiFi, jadi voucher bisa tidak jalan di lokasi lain.\nSebaiknya ganti ke MAC perangkat dulu.\n\nTetap daftarkan?")) return;
+  const btn=f.querySelector("button[type=submit]"); btn.disabled=true;
+  const j=await vcApi("tambah",{mac,nama:f.nama.value,hp:f.hp.value,nama_hp:f.nama_hp.value});
+  btn.disabled=false;
+  if(!j.ok) return show(m,"bad",j.pesan);
+  show(m,"ok","✅ "+j.pesan); f.mac.value=""; f.nama_hp.value=""; renderVc(j);
+};
+$("#vcHp").onclick=async e=>{
+  const b=e.target.closest("[data-vh]"); if(!b) return;
+  if(!confirm("Hapus HP "+b.dataset.vh+" dari voucher?\nHP ini langsung tidak bisa konek WiFi.")) return;
+  const j=await vcApi("hapus",{mac:b.dataset.vh}); toast(j.pesan); if(j.ok) renderVc(j);
+};
+$("#vcKeluar").onclick=()=>{
+  vcKode=""; vcData=null; try{localStorage.removeItem("vcKode")}catch(e){}
+  $("#vcApp").classList.add("hidden"); $("#loginBox").classList.remove("hidden"); $("#mVcTambah").className="msg"; setMode("voucher"); $("#brandLead").textContent="Panel admin daftar MAC HP"; renderCabang();
+};
+// Sisa kuota pelanggan diperbarui tiap 30 detik
+setInterval(async()=>{ if(!vcKode||me||$("#vcApp").classList.contains("hidden")||document.visibilityState!=="visible") return; const j=await vcApi("masuk"); if(j.ok) renderVc(j); },30000);
+
+(async()=>{
+  if(token){ const j=await api("/saya"); if(j.ok) return start(j.user); }
+  // Link voucher: portal-mac.pages.dev/?v=KODE langsung membuka voucher itu
+  const qv=normKode(new URLSearchParams(location.search).get("v"));
+  if(qv){ setMode("voucher"); history.replaceState(null,"",location.pathname); vcKode=qv; }
+  if(vcKode){ const j=await vcApi("masuk"); if(j.ok){ try{localStorage.setItem("vcKode",vcKode)}catch(e){} return showVc(j); } if(qv) show($("#mVcLogin"),"bad",j.pesan); vcKode=""; try{localStorage.removeItem("vcKode")}catch(e){} }
+})();
 
 // ---------- Navigasi ----------
 $$("#subnav button[data-sub]").forEach(b=>b.onclick=()=>subTab(b.dataset.sub));
 function subTab(s){
   $$("#subnav button[data-sub]").forEach(x=>x.classList.toggle("on",x.dataset.sub===s));
-  ["ringkasan","online","pemakaian","pelanggan","pembayaran","kecepatan","backup"].forEach(t=>$("#s-"+t).classList.toggle("hidden",t!==s));
-  ({ringkasan:loadKeuangan,online:loadOnline,pemakaian:loadPakai,pelanggan:()=>{loadKec();loadDev();},pembayaran:loadBayar,kecepatan:loadKecPage,backup:loadUsers})[s]?.();
+  ["ringkasan","online","pemakaian","pelanggan","pembayaran","voucher","kecepatan","backup"].forEach(t=>$("#s-"+t).classList.toggle("hidden",t!==s));
+  ({ringkasan:loadKeuangan,online:loadOnline,pemakaian:loadPakai,pelanggan:()=>{loadKec();loadDev();},pembayaran:loadBayar,voucher:loadVoucher,kecepatan:loadKecPage,backup:loadUsers})[s]?.();
 }
 document.addEventListener("focusout",e=>{ if(e.target.matches("input[name=mac]")){const m=normMac(e.target.value);if(m)e.target.value=m} });
 document.addEventListener("click",e=>{
@@ -606,7 +802,7 @@ function renderOnline(){
   const q=$("#oq").value.toLowerCase().trim();
   const rows=onRows.filter(x=>!q||[x.nama,x.mac,x.ip,x.host,x.hp].join(" ").toLowerCase().includes(q)).sort((a,b)=>(b.down||0)-(a.down||0));
   $("#tbOnline").innerHTML=rows.length?rows.map(x=>`<tr>
-    <td>${x.terdaftar?`<b>${esc(x.nama)}</b>${katBadge(x.kategori)}<div class="hint">${esc(x.hp||"")}</div>`:'<span class="pill p-habis">tidak dikenal</span>'}</td>
+    <td>${x.terdaftar?`<b>${esc(x.nama)}</b>${katBadge(x.kategori)}${x.voucher?`<span class="grp">🎟️ ${esc(fmtKode(x.voucher))}</span>`:""}<div class="hint">${esc(x.hp||"")}</div>`:'<span class="pill p-habis">tidak dikenal</span>'}</td>
     <td><span class="mono">${esc(x.mac)}</span><div class="hint">${esc(x.host||"")}</div></td>
     <td class="mono">${esc(x.ip)}</td>
     <td>${x.kecepatan?`<span class="spd">${esc(x.kecepatan)}</span>`:'<span class="spd free">Tanpa batas</span>'}</td>
@@ -848,6 +1044,96 @@ $("#tbBayar").onclick=async e=>{
   else return;
   toast(j.pesan||"Tersimpan."); loadBayar();
 };
+
+// ---------- Voucher (admin) ----------
+// Paket cepat: [nama, harga, hari, kuota GB, maks HP]
+const PAKET_VC=[["2GB 1 Hari",5000,1,2,1],["5GB 7 Hari",25000,7,5,1],["10GB 14 Hari",50000,14,10,2],["15GB 20 Hari",75000,20,15,2],["20GB 1 Bulan",100000,30,20,3],["50GB 1 Bulan",175000,30,50,3],["100GB 1 Bulan",300000,30,100,4]];
+let vcRows=[], vcBaru=[];
+$("#vcPaketChips").innerHTML=PAKET_VC.map((p,i)=>`<button type="button" data-vp="${i}">${esc(p[0])} · <b>${fmtRp(p[1])}</b></button>`).join("");
+$("#vcPaketChips").onclick=e=>{
+  const b=e.target.closest("[data-vp]"); if(!b) return; const [nama,harga,hari,gb,hp]=PAKET_VC[+b.dataset.vp], f=$("#fVc");
+  f.paket.value=nama; setRp(f.harga,harga); f.kuota_gb.value=gb; f.maks_hp.value=String(hp);
+  const ada=[...f.hari.options].some(o=>o.value===String(hari)), lain=f.querySelector(".hariLain");
+  f.hari.value=ada?String(hari):"lain"; lain.value=ada?"":hari; lain.classList.toggle("hidden",ada);
+  $$("#vcPaketChips button").forEach(x=>x.classList.toggle("on",x===b));
+};
+function fillVcKec(){ const s=$("#fVc [name=kecepatan]"), v=s.value; s.innerHTML=kecOptions([["","Default tiap cabang"],["0/0","Tanpa batas"]]); s.value=v; }
+async function loadVoucher(){
+  $$(".vcCabNm").forEach(x=>x.textContent=cabNow().nama);
+  await loadKec(); fillVcKec();
+  const j=await api("/voucher"); if(!j.ok) return toast(j.pesan); vcRows=j.data; renderVoucher();
+}
+const bulanWita=iso=>iso?new Date(Date.parse(iso)+8*3600e3).toISOString().slice(0,7):"";
+function renderVoucher(){
+  const by=s=>vcRows.filter(v=>v.status===s), jual=vcRows.filter(v=>bulanWita(v.dipakai)===bulanNow());
+  $("#vJual").textContent=rp(jual.reduce((a,v)=>a+(v.harga||0),0)); $("#vJualD").textContent=jual.length+" voucher dipakai bulan ini";
+  $("#vBaru").textContent=by("baru").length;
+  $("#vAktif").textContent=by("aktif").length; $("#vAktifD").textContent=by("aktif").reduce((a,v)=>a+v.devs.length,0)+" HP tersambung voucher";
+  $("#vHabis").textContent=by("habis").length+by("nonaktif").length; $("#vHabisD").textContent=by("habis").length+" habis · "+by("nonaktif").length+" diblokir";
+  const q=$("#vq").value.toLowerCase().trim(), st=$("#vStatus").value, op=bisa("operator"), ad=bisa("admin");
+  const order={aktif:0,baru:1,nonaktif:2,habis:3};
+  const rows=vcRows.filter(v=>!st||v.status===st)
+    .filter(v=>!q||[v.kode,fmtKode(v.kode),v.paket,v.nama,v.hp,v.catatan,...v.devs.map(h=>h.mac+" "+h.nama)].join(" ").toLowerCase().includes(q))
+    .sort((a,b)=>order[a.status]-order[b.status]||String(b.dibuat).localeCompare(String(a.dibuat)));
+  const cabNm=id=>(CABANG.find(c=>c.id===id)||{nama:id||"-"}).nama;
+  $("#tbVc").innerHTML=rows.length?rows.map(v=>`<tr>
+    <td style="white-space:nowrap"><b class="mono" style="font-size:1rem">${esc(fmtKode(v.kode))}</b>${v.nama?`<div class="hint">${esc(v.nama)}${v.hp?" · "+esc(v.hp):""}</div>`:""}</td>
+    <td>${esc(v.paket)}<div class="hint">${rp(v.harga)}${v.kecepatan?" · "+esc(rateTxt(v.kecepatan)):""}</div></td>
+    <td>${vPill(v.status)}</td>
+    <td style="min-width:130px">${v.kuota>0?`<span class="money">${bytes(v.terpakai)}</span> <span class="hint">/ ${bytes(v.kuota)}</span>${kuotaBar(v.terpakai,v.kuota)}`:`<span class="hint">Tanpa batas${v.terpakai?" · "+bytes(v.terpakai):""}</span>`}</td>
+    <td>${v.devs.length} / ${v.maks_hp}${v.devs.map(h=>`<div class="hint mono" title="${esc(h.nama)}">${esc(h.mac)}</div>`).join("")}</td>
+    <td>${v.status==="baru"?`<span class="hint">${hariTxt(v.hari)} sejak dipakai</span>`:v.sampai?expCell({aktif_sampai:v.sampai,habis:v.status==="habis",putus_otomatis:true}):'<span class="exp hint">Tanpa batas</span>'}</td>
+    <td class="hint">${tgl(v.dibuat)}<div>${esc(v.oleh||"")} · ${esc(cabNm(v.cabang_buat))}</div>${v.catatan?`<div>${esc(v.catatan)}</div>`:""}</td>
+    <td><div class="act">
+      <button class="btn sm ghost" data-vc="salin" data-k="${v.kode}">Salin</button>
+      ${v.status==="baru"?`<button class="btn sm ghost" data-vc="cetak" data-k="${v.kode}">Cetak</button>`:""}
+      ${op&&v.status!=="nonaktif"&&v.status!=="habis"?`<button class="btn sm ghost" data-vc="blokir" data-k="${v.kode}">Blokir</button>`:""}
+      ${op&&v.status==="nonaktif"?`<button class="btn sm ghost" data-vc="buka" data-k="${v.kode}">Buka blokir</button>`:""}
+      ${ad?`<button class="btn sm red" data-vc="hapus" data-k="${v.kode}">Hapus</button>`:""}
+    </div></td></tr>`).join(""):'<tr><td colspan="8" class="empty">Belum ada voucher.</td></tr>';
+}
+$("#vq").oninput=renderVoucher; $("#vStatus").onchange=renderVoucher; $("#vReload").onclick=loadVoucher;
+$("#tbVc").onclick=async e=>{
+  const b=e.target.closest("[data-vc]"); if(!b) return; const k=b.dataset.k, a=b.dataset.vc, v=vcRows.find(x=>x.kode===k); let j;
+  if(a==="salin"){ try{ await navigator.clipboard.writeText(fmtKode(k)); toast("Kode "+fmtKode(k)+" disalin."); }catch(err){ prompt("Salin kode voucher:",fmtKode(k)); } return; }
+  if(a==="cetak") return cetakVoucher([v]);
+  if(a==="blokir"){ if(!confirm("Blokir voucher "+fmtKode(k)+"?\nSemua HP di voucher ini terputus dalam ±10 detik.")) return; j=await api("/voucher/"+k,{method:"PATCH",body:JSON.stringify({status:"nonaktif"})}); }
+  else if(a==="buka") j=await api("/voucher/"+k,{method:"PATCH",body:JSON.stringify({status:"aktif"})});
+  else if(a==="hapus"){ if(!confirm("Hapus voucher "+fmtKode(k)+"?\nHP-nya langsung tidak bisa konek. Catatan penjualan tetap ada.")) return; j=await api("/voucher/"+k,{method:"DELETE"}); }
+  toast(j.pesan); loadVoucher();
+};
+$("#fVc").onsubmit=async e=>{
+  e.preventDefault(); const f=e.target, m=$("#mVcBuat"), btn=f.querySelector("button[type=submit]");
+  const body={paket:f.paket.value,harga:parseRp(f.harga.value),hari:hariVal(f.hari),kuota_gb:+f.kuota_gb.value||0,maks_hp:+f.maks_hp.value,kecepatan:f.kecepatan.value,jumlah:+f.jumlah.value||1,catatan:f.catatan.value};
+  if(!body.hari&&!body.kuota_gb) return show(m,"bad","Isi masa aktif atau kuota. Voucher tidak boleh tanpa batas waktu dan tanpa batas kuota.");
+  btn.disabled=true; const j=await api("/voucher",{method:"POST",body:JSON.stringify(body)}); btn.disabled=false;
+  if(!j.ok) return show(m,"bad",j.pesan);
+  show(m,"ok","✅ "+j.pesan); vcBaru=j.kode;
+  $("#vcBaruList").innerHTML=j.kode.map(k=>`<button type="button" class="mono" data-salin="${k}"><b>${fmtKode(k)}</b></button>`).join("");
+  $("#vcBaruBox").classList.remove("hidden"); f.jumlah.value="1"; f.catatan.value="";
+  await loadVoucher();
+};
+$("#vcBaruList").onclick=async e=>{ const b=e.target.closest("[data-salin]"); if(!b) return; try{ await navigator.clipboard.writeText(fmtKode(b.dataset.salin)); toast("Disalin."); }catch(err){} };
+$("#vcCetakBaru").onclick=()=>cetakVoucher(vcRows.filter(v=>vcBaru.includes(v.kode)));
+$("#vCetak").onclick=()=>{ const l=vcRows.filter(v=>v.status==="baru"); if(!l.length) return toast("Tidak ada voucher yang belum dipakai."); cetakVoucher(l); };
+function cetakVoucher(list){
+  if(!list.length) return;
+  const url=location.origin+location.pathname, w=window.open("","_blank"); if(!w) return toast("Izinkan pop-up untuk mencetak.");
+  const kartu=v=>`<div class="v"><div class="h">📶 APP-NET WiFi</div><div class="p">${esc(v.paket)}</div>
+    <div class="k">${esc(fmtKode(v.kode))}</div>
+    <div class="i">${v.kuota>0?"Kuota "+bytes(v.kuota)+" · ":""}${v.hari?hariTxt(v.hari):"Tanpa batas waktu"} · ${v.maks_hp} HP${v.harga?" · "+rp(v.harga):""}</div>
+    <div class="u">Buka <b>${esc(url.replace(/^https?:\/\//,""))}</b> → Pelanggan → masukkan kode, lalu daftarkan MAC HP.<br>Berlaku di APP-BHP, APP-KHL2, APP-BSI. Masa aktif mulai saat HP pertama didaftarkan.</div></div>`;
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Voucher APP-NET</title><style>
+    body{font-family:system-ui,Segoe UI,Roboto,sans-serif;margin:10mm;color:#0f1b2d}
+    .g{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm}
+    .v{border:1.5px dashed #1458d6;border-radius:10px;padding:8px 10px;break-inside:avoid;text-align:center}
+    .h{font-weight:800;color:#0b3d91;font-size:13px}.p{font-size:12px;font-weight:600;margin-top:2px}
+    .k{font-family:Consolas,monospace;font-size:22px;font-weight:800;letter-spacing:3px;margin:6px 0;padding:4px;background:#eef4ff;border-radius:6px}
+    .i{font-size:11px;font-weight:600}.u{font-size:9px;color:#475569;margin-top:5px;line-height:1.35}
+    @media print{body{margin:6mm}}</style></head><body><div class="g">${list.map(kartu).join("")}</div>
+    <script>setTimeout(()=>print(),300)<\/script></body></html>`);
+  w.document.close();
+}
 
 // ---------- Menu Kecepatan ----------
 async function loadKecPage(){
