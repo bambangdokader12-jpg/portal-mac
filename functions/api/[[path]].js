@@ -21,6 +21,24 @@ const CABANG = { bhp: "APP-BHP", khl2: "APP-KHL2", bsi: "APP-BSI" };
 const CABANG_IDS = Object.keys(CABANG);
 const CABANG_DEFAULT = "bhp";
 
+// ---------- Voucher (berlaku di semua cabang) ----------
+// HP yang didaftarkan lewat voucher disimpan di tabel perangkat dengan cabang = "semua" dan grup = "v:KODE",
+// sehingga ikut dikirim ke router BHP, KHL2, dan BSI sekaligus.
+const SEMUA = "semua";
+const VC_ABC = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; // tanpa 0/O, 1/I/L supaya tidak tertukar
+const VC_LEN = 8;
+const GB = 1024 ** 3;
+const normKode = (v) => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 16);
+const newKode = () => [...crypto.getRandomValues(new Uint8Array(VC_LEN))].map((x) => VC_ABC[x % VC_ABC.length]).join("");
+// Status voucher sebenarnya: baru / aktif / habis / nonaktif
+function vStatus(v) {
+  if (!v) return null;
+  if (v.status === "nonaktif" || v.status === "habis" || v.status === "baru") return v.status;
+  if (v.sampai && Date.parse(v.sampai) <= Date.now()) return "habis";
+  if (v.kuota > 0 && v.terpakai >= v.kuota) return "habis";
+  return "aktif";
+}
+
 const DEFAULT_PAKET = [
   ["2GB 1 Hari", 5000, 1], ["5GB 7 Hari", 25000, 7], ["10GB 14 Hari", 50000, 14],
   ["15GB 20 Hari", 75000, 20], ["20GB 1 Bulan", 100000, 30], ["50GB 1 Bulan", 175000, 30],
@@ -155,6 +173,11 @@ async function ensureSchema(db) {
   // Pemakaian kuota per HP per hari (WITA), dijumlah dari laporan router (ditulis tiap ±10 menit)
   await db.prepare(`CREATE TABLE IF NOT EXISTS pemakaian (cabang TEXT NOT NULL, tanggal TEXT NOT NULL, mac TEXT NOT NULL,
       up INTEGER NOT NULL DEFAULT 0, down INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (cabang, tanggal, mac))`).run();
+  // Voucher: kuota & terpakai dalam byte (0 = tanpa batas kuota), hari boleh pecahan
+  await db.prepare(`CREATE TABLE IF NOT EXISTS voucher (kode TEXT PRIMARY KEY, paket TEXT, harga INTEGER DEFAULT 0,
+      hari REAL DEFAULT 0, kuota INTEGER DEFAULT 0, maks_hp INTEGER DEFAULT 1, kecepatan TEXT, status TEXT NOT NULL DEFAULT 'baru',
+      dibuat TEXT, oleh TEXT, cabang_buat TEXT, dipakai TEXT, sampai TEXT, terpakai INTEGER DEFAULT 0, nama TEXT, hp TEXT, catatan TEXT)`).run();
+  try { await db.prepare("CREATE INDEX IF NOT EXISTS idx_perangkat_grup ON perangkat(grup)").run(); } catch {}
   const { n } = await db.prepare("SELECT COUNT(*) AS n FROM paket").first();
   if (!n) {
     await db.batch(DEFAULT_PAKET.map(([nama, harga, hari], i) =>
@@ -205,15 +228,19 @@ export async function onRequest({ request, env }) {
 
     const getDefaultRate = async () => (await getSet("kecepatan_default")) || "";
     const rateOf = (d, def) => { const r = d.kecepatan || def || ""; return r === "0/0" ? "" : r; };
-    const macDipakai = (d) => "MAC ini sudah terdaftar" + (d.cabang && d.cabang !== cab ? " di cabang " + (CABANG[d.cabang] || d.cabang) : "") + " atas nama " + (d.nama || "-") + ".";
+    const macDipakai = (d) => "MAC ini sudah terdaftar" + (d.cabang === SEMUA ? " lewat voucher " + String(d.grup || "").slice(2)
+      : d.cabang && d.cabang !== cab ? " di cabang " + (CABANG[d.cabang] || d.cabang) : "") + " atas nama " + (d.nama || "-") + ".";
 
-    // ===== Untuk MikroTik: HP aktif cabang ini yang belum habis masa aktifnya =====
+    // ===== Untuk MikroTik: HP aktif cabang ini + HP voucher, yang belum habis masa aktifnya =====
     if (path === "/mikrotik" && method === "GET") {
       const key = env.SYNC_KEY || "";
       if (!key || !safeEqual(url.searchParams.get("key") || "", key)) return text("ERROR kunci salah\n", 403);
-      const { results } = await db.prepare("SELECT * FROM perangkat WHERE status = 'aktif' AND cabang = ? ORDER BY mac").bind(cab).all();
+      const { results } = await db.prepare("SELECT * FROM perangkat WHERE status = 'aktif' AND cabang IN (?, ?) ORDER BY mac").bind(cab, SEMUA).all();
       const def = await getDefaultRate();
-      const lines = results.filter((d) => !expired(d)).map((d) => d.mac + ";" + asciiName(d.nama) + ";" + rateOf(d, def));
+      const seen = new Set();
+      // HP voucher selalu diberi queue (kalau tidak ada batas: 1G/1G) supaya pemakaian kuotanya terhitung
+      const lines = results.filter((d) => !expired(d) && !seen.has(d.mac) && seen.add(d.mac))
+        .map((d) => d.mac + ";" + asciiName(d.nama) + ";" + (d.cabang === SEMUA ? rateOf(d, def) || "1G/1G" : rateOf(d, def)));
       return text(lines.join("\n") + "\nEND\n");
     }
 
@@ -243,7 +270,9 @@ export async function onRequest({ request, env }) {
       // tunda = pemakaian yang belum ditulis ke tabel: { tgl, sejak, by: { mac: [up, down] } }
       let tunda = prev && prev.tunda && prev.tunda.by ? prev.tunda : { tgl, sejak: now(), by: {} };
       const stmts = [];
+      const flushed = []; // pemakaian yang ditulis di putaran ini (untuk menambah kuota terpakai voucher)
       const flush = (t) => {
+        flushed.push(t.by || {});
         for (const [mac, [u, d]] of Object.entries(t.by || {})) if (u > 0 || d > 0) stmts.push(db.prepare(
           "INSERT INTO pemakaian (cabang, tanggal, mac, up, down) VALUES (?,?,?,?,?) ON CONFLICT(cabang, tanggal, mac) DO UPDATE SET up = up + excluded.up, down = down + excluded.down")
           .bind(cab, t.tgl, mac, u, d));
@@ -265,6 +294,27 @@ export async function onRequest({ request, env }) {
         }
       }
       if (Date.now() - Date.parse(tunda.sejak) >= FLUSH_MS) { flush(tunda); tunda = { tgl, sejak: now(), by: {} }; }
+      // Voucher: tambah kuota terpakai, tandai habis kalau kuota sudah lewat, dan bersihkan HP voucher lama.
+      // Hanya jalan saat flush (±10 menit sekali) supaya hemat baca/tulis D1.
+      if (flushed.length) {
+        const { results: vd } = await db.prepare("SELECT mac, grup FROM perangkat WHERE cabang = ?").bind(SEMUA).all();
+        const gm = Object.fromEntries(vd.map((x) => [x.mac, x.grup]));
+        const add = {};
+        for (const by of flushed) for (const [mac, [u, d]] of Object.entries(by)) {
+          const g = gm[mac];
+          if (g && g.startsWith("v:") && (u > 0 || d > 0)) add[g.slice(2)] = (add[g.slice(2)] || 0) + u + d;
+        }
+        for (const [k, n] of Object.entries(add)) stmts.push(db.prepare("UPDATE voucher SET terpakai = terpakai + ? WHERE kode = ?").bind(n, k));
+        if (Object.keys(add).length) {
+          const habisQ = "SELECT 'v:' || kode FROM voucher WHERE status = 'aktif' AND kuota > 0 AND terpakai >= kuota";
+          stmts.push(db.prepare(`UPDATE perangkat SET status = 'nonaktif', diubah = ? WHERE cabang = ? AND status = 'aktif' AND grup IN (${habisQ})`).bind(now(), SEMUA));
+          stmts.push(db.prepare("UPDATE voucher SET status = 'habis' WHERE status = 'aktif' AND kuota > 0 AND terpakai >= kuota"));
+        }
+        // HP voucher yang sudah habis lebih dari 3 hari dihapus, supaya MAC-nya bebas dan daftar router tetap ringan
+        const lalu = new Date(Date.now() - 3 * 86400000).toISOString();
+        stmts.push(db.prepare(`DELETE FROM perangkat WHERE cabang = ? AND ((aktif_sampai IS NOT NULL AND aktif_sampai < ?)
+          OR (status != 'aktif' AND diubah < ? AND grup IN (SELECT 'v:' || kode FROM voucher WHERE status = 'habis')))`).bind(SEMUA, lalu, lalu));
+      }
       stmts.push(db.prepare("INSERT INTO pengaturan (kunci, nilai) VALUES (?, ?) ON CONFLICT(kunci) DO UPDATE SET nilai = excluded.nilai")
         .bind(kunci("online", cab), JSON.stringify({ waktu: now(), list, tunda })));
       await db.batch(stmts);
@@ -305,6 +355,97 @@ export async function onRequest({ request, env }) {
       return json({ ok: true, mac, status: expired(d) ? "habis" : d.status, aktif_sampai: d.aktif_sampai || null, cabang: CABANG[d.cabang] || d.cabang });
     }
 
+    // ===== Pelanggan voucher (tanpa akun): masuk pakai kode voucher, daftarkan / hapus HP sendiri =====
+    const getVoucher = (kode) => db.prepare("SELECT * FROM voucher WHERE kode = ?").bind(kode).first();
+    const vDevs = async (kode) => (await db.prepare("SELECT id, mac, nama, status, dibuat, acak FROM perangkat WHERE grup = ? AND cabang = ? ORDER BY dibuat")
+      .bind("v:" + kode, SEMUA).all()).results;
+    // Pemakaian yang belum ditulis ke tabel (masih di snapshot tiap router), supaya sisa kuota terlihat real-time
+    const vPending = async (macs) => {
+      if (!macs.length) return 0;
+      const keys = CABANG_IDS.map((c) => kunci("online", c));
+      const { results } = await db.prepare(`SELECT nilai FROM pengaturan WHERE kunci IN (${keys.map(() => "?").join(",")})`).bind(...keys).all();
+      let n = 0;
+      for (const r of results) {
+        try { const by = (JSON.parse(r.nilai).tunda || {}).by || {}; for (const m of macs) if (by[m]) n += (by[m][0] || 0) + (by[m][1] || 0); } catch {}
+      }
+      return n;
+    };
+    const vPublik = async (v) => {
+      const hp = await vDevs(v.kode);
+      const st = vStatus(v);
+      const terpakai = (v.terpakai || 0) + (st === "aktif" ? await vPending(hp.map((h) => h.mac)) : 0);
+      return {
+        voucher: { kode: v.kode, paket: v.paket, status: st, harga: v.harga, hari: v.hari, kuota: v.kuota || 0, terpakai, maks_hp: v.maks_hp,
+          kecepatan: v.kecepatan || "", dipakai: v.dipakai || null, sampai: v.sampai || null, nama: v.nama || "" },
+        hp: hp.map((h) => ({ mac: h.mac, nama: h.nama, dibuat: h.dibuat, acak: !!h.acak })),
+      };
+    };
+    if (path.startsWith("/v/") && method === "POST") {
+      const b = await readBody(request);
+      const kode = normKode(b.kode);
+      const v = kode.length >= 6 ? await getVoucher(kode) : null;
+      if (!v) {
+        await new Promise((r) => setTimeout(r, 700));
+        return json({ ok: false, pesan: "Kode voucher tidak ditemukan. Periksa lagi huruf dan angkanya." }, 404);
+      }
+      const st = vStatus(v);
+      if (path === "/v/masuk") return json({ ok: true, ...(await vPublik(v)) });
+
+      if (path === "/v/tambah") {
+        if (st === "nonaktif") return json({ ok: false, pesan: "Voucher ini sedang diblokir. Silakan hubungi admin." }, 403);
+        if (st === "habis") return json({ ok: false, pesan: "Voucher ini sudah habis (masa aktif atau kuota). Silakan beli voucher baru." }, 410);
+        const mac = normMac(b.mac);
+        if (!mac) return json({ ok: false, pesan: "Format MAC Address tidak valid. Contoh: A4:5E:60:12:34:56" }, 400);
+        const hp = await vDevs(kode);
+        if (hp.some((h) => h.mac === mac)) return json({ ok: false, pesan: "HP ini sudah terdaftar di voucher ini." }, 409);
+        if (hp.length >= v.maks_hp) return json({ ok: false, pesan: "Voucher ini maksimal " + v.maks_hp + " HP. Hapus salah satu HP dulu kalau mau ganti HP." }, 400);
+        const stmts = [];
+        const ada = await byMac(mac);
+        if (ada) {
+          // MAC milik voucher lain yang sudah habis boleh dipakai lagi
+          let bebas = false;
+          if (ada.cabang === SEMUA && String(ada.grup || "").startsWith("v:")) {
+            const lama = await getVoucher(ada.grup.slice(2));
+            bebas = !lama || vStatus(lama) === "habis" || expired(ada);
+          }
+          if (!bebas) return json({ ok: false, pesan: macDipakai(ada) + " Hubungi admin kalau ini HP Anda." }, 409);
+          stmts.push(db.prepare("DELETE FROM perangkat WHERE id = ?").bind(ada.id));
+        }
+        const t = now();
+        const nama = v.nama || clean(b.nama, 40);
+        const nohp = v.hp || clean(b.hp, 20);
+        let sampai = v.sampai || null;
+        const dev = { id: newId(), mac, hp: nohp, ket: "Voucher " + kode, status: "aktif", acak: isRandomMac(mac), dibuat: t, diubah: t,
+          putus_otomatis: true, kecepatan: v.kecepatan || "", oleh: "voucher", cabang: SEMUA, kategori: "pelanggan", grup: "v:" + kode };
+        if (st === "baru") {
+          sampai = v.hari > 0 ? new Date(Date.now() + Math.round(v.hari * 86400000)).toISOString() : null;
+          stmts.push(db.prepare("UPDATE voucher SET status = 'aktif', dipakai = ?, sampai = ?, nama = ?, hp = ? WHERE kode = ? AND status = 'baru'")
+            .bind(t, sampai, nama, nohp, kode));
+          // Penjualan voucher dicatat LUNAS di cabang tempat voucher dibuat, saat pertama kali dipakai
+          const bayar = { id: newId(), perangkat_id: dev.id, mac, nama: nama || "Voucher " + kode, paket: "Voucher " + (v.paket || ""), harga: v.harga || 0,
+            hari: v.hari || 0, tanggal: t, dari: t, sampai, catatan: "Kode voucher " + kode, kecepatan: v.kecepatan || "", status: "lunas",
+            tanggal_lunas: t, oleh: "voucher", cabang: normCab(v.cabang_buat) || cab, grup: "v:" + kode };
+          stmts.push(db.prepare(insertSql("pembayaran", BAYAR_COLS)).bind(...BAYAR_COLS.map((c) => bayar[c] ?? null)));
+        }
+        dev.aktif_sampai = sampai;
+        dev.nama = clean(b.nama_hp, 30) || ((nama || "Voucher " + kode) + (v.maks_hp > 1 ? " HP" + (hp.length + 1) : ""));
+        stmts.push(perangkatStmt(dev));
+        await db.batch(stmts);
+        return json({ ok: true, pesan: (st === "baru" ? "Voucher berhasil diaktifkan. " : "") + "HP " + mac + " sudah terdaftar. Sambungkan WiFi dalam ±10 detik.",
+          ...(await vPublik(await getVoucher(kode))) });
+      }
+
+      if (path === "/v/hapus") {
+        if (st === "nonaktif") return json({ ok: false, pesan: "Voucher ini sedang diblokir. Silakan hubungi admin." }, 403);
+        const mac = normMac(b.mac);
+        const d = mac ? await byMac(mac) : null;
+        if (!d || d.cabang !== SEMUA || d.grup !== "v:" + kode) return json({ ok: false, pesan: "HP itu tidak ada di voucher ini." }, 404);
+        await db.prepare("DELETE FROM perangkat WHERE id = ?").bind(d.id).run();
+        return json({ ok: true, pesan: "HP " + mac + " dihapus dari voucher.", ...(await vPublik(v)) });
+      }
+      return json({ ok: false, pesan: "Alamat tidak dikenal." }, 404);
+    }
+
     // Data akun dari database (null = tidak ada / diblokir)
     const akun = async (username) => {
       if (username === "admin") return { username: "admin", nama: "Admin Utama", role: "admin", utama: true, cabang: [...CABANG_IDS] };
@@ -336,7 +477,7 @@ export async function onRequest({ request, env }) {
     const tokUser = await readToken(request, pw);
     const me = tokUser ? await akun(tokUser) : null;
     if (!me) {
-      const known = ["/kecepatan", "/saya", "/pengguna", "/lunas", "/perangkat", "/paket", "/bayar", "/pembayaran", "/keuangan", "/backup", "/restore", "/pengaturan", "/online", "/pemakaian"];
+      const known = ["/voucher", "/kecepatan", "/saya", "/pengguna", "/lunas", "/perangkat", "/paket", "/bayar", "/pembayaran", "/keuangan", "/backup", "/restore", "/pengaturan", "/online", "/pemakaian"];
       if (known.some((p) => path === p || path.startsWith(p + "/"))) return json({ ok: false, pesan: "Sesi habis, silakan login lagi." }, 401);
       return json({ ok: false, pesan: "Alamat tidak dikenal." }, 404);
     }
@@ -404,6 +545,66 @@ export async function onRequest({ request, env }) {
       if (method === "DELETE") {
         await db.prepare("DELETE FROM pengguna WHERE username = ?").bind(u.username).run();
         return json({ ok: true, pesan: "Pengguna " + u.username + " dihapus." });
+      }
+    }
+
+    // ----- Voucher (admin). Voucher berlaku di semua cabang; cabang_buat = cabang yang mencatat penjualannya -----
+    if (seg[1] === "voucher") {
+      if (!id && method === "GET") {
+        const { results: vs } = await db.prepare("SELECT * FROM voucher ORDER BY dibuat DESC LIMIT 3000").all();
+        const { results: ds } = await db.prepare("SELECT id, mac, nama, grup, dibuat, acak FROM perangkat WHERE cabang = ?").bind(SEMUA).all();
+        const G = {};
+        for (const d of ds) (G[d.grup] = G[d.grup] || []).push({ mac: d.mac, nama: d.nama, dibuat: d.dibuat, acak: !!d.acak });
+        return json({ ok: true, data: vs.map((v) => ({ ...v, status: vStatus(v), devs: G["v:" + v.kode] || [] })) });
+      }
+      if (!id && method === "POST") {
+        const b = await readBody(request);
+        const jumlah = Math.min(200, Math.max(1, int(b.jumlah, 1)));
+        const kecepatan = normRate(b.kecepatan);
+        if (kecepatan === null) return json({ ok: false, pesan: RATE_ERR }, 400);
+        const kuotaGb = Math.max(0, Number(b.kuota_gb) || 0);
+        const dasar = { paket: clean(b.paket, 40) || "Voucher", harga: Math.max(0, int(b.harga)), hari: hariNum(b.hari),
+          kuota: Math.round(kuotaGb * GB), maks_hp: Math.min(10, Math.max(1, int(b.maks_hp, 1))), kecepatan, status: "baru",
+          dibuat: now(), oleh: me.username, cabang_buat: cab, terpakai: 0, catatan: clean(b.catatan, 80) };
+        if (!dasar.hari && !dasar.kuota) return json({ ok: false, pesan: "Isi masa aktif atau kuota (tidak boleh dua-duanya tanpa batas)." }, 400);
+        const cols = ["kode", "paket", "harga", "hari", "kuota", "maks_hp", "kecepatan", "status", "dibuat", "oleh", "cabang_buat", "terpakai", "catatan"];
+        const jadi = [];
+        for (let coba = 0; coba < 5 && jadi.length < jumlah; coba++) {
+          const kodes = [...new Set(Array.from({ length: jumlah - jadi.length }, newKode))];
+          const res = await db.batch(kodes.map((k) => db.prepare(insertSql("voucher", cols, true)).bind(...cols.map((c) => (c === "kode" ? k : dasar[c])))));
+          res.forEach((r, i) => { if (r.meta && r.meta.changes) jadi.push(kodes[i]); });
+        }
+        return json({ ok: true, kode: jadi, pesan: jadi.length + " voucher dibuat (" + dasar.paket + ")." });
+      }
+      const kode = normKode(decodeURIComponent(id || ""));
+      const v = await db.prepare("SELECT * FROM voucher WHERE kode = ?").bind(kode).first();
+      if (!v) return json({ ok: false, pesan: "Voucher tidak ditemukan." }, 404);
+      if (method === "PATCH") {
+        const b = await readBody(request);
+        if (b.status === "nonaktif") {
+          await db.batch([
+            db.prepare("UPDATE voucher SET status = 'nonaktif' WHERE kode = ?").bind(kode),
+            db.prepare("UPDATE perangkat SET status = 'nonaktif', diubah = ? WHERE grup = ? AND cabang = ?").bind(now(), "v:" + kode, SEMUA),
+          ]);
+          return json({ ok: true, pesan: "Voucher " + kode + " diblokir. HP-nya terputus dalam ±10 detik." });
+        }
+        if (b.status === "aktif") {
+          if (v.status !== "nonaktif") return json({ ok: false, pesan: "Voucher tidak sedang diblokir." }, 400);
+          const kembali = !v.dipakai ? "baru" : v.kuota > 0 && v.terpakai >= v.kuota ? "habis" : "aktif";
+          await db.batch([
+            db.prepare("UPDATE voucher SET status = ? WHERE kode = ?").bind(kembali, kode),
+            db.prepare("UPDATE perangkat SET status = ?, diubah = ? WHERE grup = ? AND cabang = ?").bind(kembali === "aktif" ? "aktif" : "nonaktif", now(), "v:" + kode, SEMUA),
+          ]);
+          return json({ ok: true, pesan: "Voucher " + kode + " dibuka lagi." });
+        }
+        return json({ ok: false, pesan: "Perubahan tidak dikenal." }, 400);
+      }
+      if (method === "DELETE") {
+        await db.batch([
+          db.prepare("DELETE FROM perangkat WHERE grup = ? AND cabang = ?").bind("v:" + kode, SEMUA),
+          db.prepare("DELETE FROM voucher WHERE kode = ?").bind(kode),
+        ]);
+        return json({ ok: true, pesan: "Voucher " + kode + " dihapus. Catatan penjualannya tetap ada di Pembayaran." });
       }
     }
 
@@ -606,12 +807,13 @@ export async function onRequest({ request, env }) {
     if (path === "/online" && method === "GET") {
       let rep = { waktu: null, list: [] };
       try { const v = await getSet("online"); if (v) rep = JSON.parse(v); } catch {}
-      const { results } = await db.prepare("SELECT * FROM perangkat WHERE cabang = ?").bind(cab).all();
+      const { results } = await db.prepare("SELECT * FROM perangkat WHERE cabang IN (?, ?)").bind(cab, SEMUA).all();
       const def = await getDefaultRate();
       const byM = Object.fromEntries(results.map((d) => [d.mac, d]));
       const data = rep.list.map((o) => {
         const d = byM[o.mac];
-        return { ...o, terdaftar: !!d, id: d?.id || null, nama: d?.nama || null, hp: d?.hp || null, kategori: d ? normKat(d.kategori) : null,
+        const vc = d && d.cabang === SEMUA ? String(d.grup || "").slice(2) : null;
+        return { ...o, terdaftar: !!d, id: d && !vc ? d.id : null, voucher: vc, nama: d?.nama || null, hp: d?.hp || null, kategori: d ? normKat(d.kategori) : null,
           status: d ? (expired(d) ? "habis" : d.status) : null, aktif_sampai: d?.aktif_sampai || null,
           kecepatan: d ? (rateOf(d, def) || "") : "" };
       });
@@ -634,7 +836,7 @@ export async function onRequest({ request, env }) {
           SUM(CASE WHEN tanggal = ? THEN up + down ELSE 0 END) AS hari,
           SUM(CASE WHEN substr(tanggal,1,7) = ? THEN up + down ELSE 0 END) AS bulan,
           SUM(up + down) AS total FROM pemakaian WHERE cabang = ? GROUP BY mac`).bind(hariIni, bulan, cab).all()).results;
-      const { results: devs } = await db.prepare("SELECT mac, nama, kategori FROM perangkat WHERE cabang = ?").bind(cab).all();
+      const { results: devs } = await db.prepare("SELECT mac, nama, kategori FROM perangkat WHERE cabang IN (?, ?)").bind(cab, SEMUA).all();
       const nm = Object.fromEntries(devs.map((d) => [d.mac, d]));
       const per_pelanggan = pel.map((r) => ({ ...r, nama: nm[r.mac]?.nama || null, kategori: nm[r.mac] ? normKat(nm[r.mac].kategori) : null }));
       // Tambahkan pemakaian yang belum ditulis (masih di snapshot) supaya angka tetap real-time
@@ -700,7 +902,10 @@ export async function onRequest({ request, env }) {
       const pengaturan = [];
       for (const k of PENGATURAN_CABANG) { const v = await getSet(k); if (v !== undefined && v !== null) pengaturan.push({ kunci: k, nilai: v }); }
       return json({ aplikasi: "portal-mac", versi: 5, cabang: cab, nama_cabang: namaCab, dibuat: now(), pengaturan,
-        perangkat: await all("perangkat"), paket: await all("paket"), pembayaran: await all("pembayaran") });
+        perangkat: await all("perangkat"), paket: await all("paket"), pembayaran: await all("pembayaran"),
+        // Voucher berlaku untuk semua cabang, jadi ikut di setiap file backup
+        voucher: (await db.prepare("SELECT * FROM voucher").all()).results,
+        perangkat_voucher: (await db.prepare("SELECT * FROM perangkat WHERE cabang = ?").bind(SEMUA).all()).results });
     }
     if (path === "/restore" && method === "POST") {
       const b = await readBody(request);
@@ -737,6 +942,15 @@ export async function onRequest({ request, env }) {
       }
       for (const p of b.paket || []) if (p.id && p.nama) stmts.push(db.prepare(insertSql("paket", PAKET_COLS, true)).bind(...pick({ ...p, cabang: cab }, PAKET_COLS)));
       for (const p of b.pembayaran || []) if (p.id && p.tanggal) stmts.push(db.prepare(insertSql("pembayaran", BAYAR_COLS, true)).bind(...pick({ ...p, cabang: cab }, BAYAR_COLS)));
+      // Voucher: hanya ditambahkan yang belum ada (voucher yang sudah ada tidak ditimpa)
+      const VC_COLS = ["kode", "paket", "harga", "hari", "kuota", "maks_hp", "kecepatan", "status", "dibuat", "oleh", "cabang_buat", "dipakai", "sampai", "terpakai", "nama", "hp", "catatan"];
+      for (const v of b.voucher || []) if (v.kode) stmts.push(db.prepare(insertSql("voucher", VC_COLS, true)).bind(...pick({ ...v, kode: normKode(v.kode) }, VC_COLS)));
+      for (const d of b.perangkat_voucher || []) {
+        const mac = normMac(d.mac);
+        if (!mac || !d.id || seen.has(mac) || macLain.has(mac)) continue;
+        seen.add(mac);
+        stmts.push(db.prepare(insertSql("perangkat", PERANGKAT_COLS, true)).bind(...pick({ ...d, mac, cabang: SEMUA, acak: d.acak ? 1 : 0, putus_otomatis: 1 }, PERANGKAT_COLS)));
+      }
       await db.batch(stmts);
       return json({ ok: true, pesan: `Restore ${namaCab} selesai: ${nPerangkat} perangkat, ${(b.paket || []).length} paket, ${(b.pembayaran || []).length} pembayaran.`
         + (dilewati ? ` ${dilewati} HP dilewati karena sudah terdaftar di cabang lain.` : "") });
