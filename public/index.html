@@ -128,7 +128,7 @@ footer{text-align:center;color:var(--muted);font-size:.8rem;padding:6px 0 30px}
 <header class="hero">
   <div class="hero-in">
     <div class="logo"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5.5 12a10 10 0 0 1 13 0"/><path d="M9 15.5a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r="1.3" fill="#fff"/></svg></div>
-    <div style="flex:1"><h1><span id="brandName">APP-NET</span> <span style="opacity:.8;font-weight:600">· APP-NET</span></h1><p><span id="brandLead">Panel admin daftar MAC HP</span> · <span id="brandSub">3 cabang</span></p></div>
+    <div style="flex:1"><h1><span id="brandName">APP-NET</span> <span style="opacity:.8;font-weight:600">· APP-NET</span></h1><p><span id="brandLead">Panel admin daftar MAC HP</span> · <span id="brandSub">4 cabang</span></p></div>
     <div id="whoBox" class="hidden" style="text-align:right"><div style="font-weight:700" id="whoName"></div><div style="opacity:.8;font-size:.85rem" id="whoRole"></div></div>
   </div>
   <div class="cabbar hidden" id="cabBar"><span class="lbl">Cabang:</span></div>
@@ -144,7 +144,7 @@ footer{text-align:center;color:var(--muted);font-size:.8rem;padding:6px 0 30px}
     <!-- Masuk pakai kode voucher (pelanggan) -->
     <div id="lmVoucher">
       <h2 style="margin-top:16px">Masuk dengan Kode Voucher</h2>
-      <p class="sub">Masukkan kode voucher untuk mendaftarkan HP dan melihat sisa kuota. Voucher berlaku di semua lokasi: APP-BHP, APP-KHL2, dan APP-BSI.</p>
+      <p class="sub">Masukkan kode voucher untuk mendaftarkan HP dan melihat sisa kuota. Voucher berlaku di semua lokasi: APP-BHP, APP-KHL2, APP-BSI, dan RAYON A BSI.</p>
       <form id="fVcLogin" autocomplete="off">
         <label>Kode voucher</label>
         <input name="kode" class="mono" required maxlength="20" autocapitalize="characters" spellcheck="false" placeholder="ABCD-2345" style="font-size:1.25rem;letter-spacing:3px;text-transform:uppercase;text-align:center">
@@ -496,7 +496,7 @@ footer{text-align:center;color:var(--muted);font-size:.8rem;padding:6px 0 30px}
     </div>
   </section>
 </div>
-<footer>APP-NET · APP-BHP · APP-KHL2 · APP-BSI · Admin <a href="https://wa.me/6282151587277" target="_blank" rel="noopener">0821-5158-7277</a></footer>
+<footer>APP-NET · APP-BHP · APP-KHL2 · APP-BSI · RAYON A BSI · Admin <a href="https://wa.me/6282151587277" target="_blank" rel="noopener">0821-5158-7277</a></footer>
 
 <!-- Dialog bayar -->
 <dialog id="dBayar">
@@ -565,7 +565,8 @@ let token="", me=null; try{token=localStorage.getItem("macToken")||""}catch(e){}
 const CABANG=[
   {id:"bhp", nama:"APP-BHP", ket:"BHP Starlink"},
   {id:"khl2",nama:"APP-KHL2",ket:"Cabang KHL2"},
-  {id:"bsi", nama:"APP-BSI", ket:"Syakila BSI PKS"}
+  {id:"bsi", nama:"APP-BSI", ket:"Syakila BSI PKS"},
+  {id:"rayona",nama:"RAYON A BSI",ket:"Rayon A BSI (RB4011)"}
 ];
 let cabang="bhp"; try{ const c=localStorage.getItem("macCabang"); if(CABANG.some(x=>x.id===c)) cabang=c; }catch(e){}
 const cabNow=()=>CABANG.find(x=>x.id===cabang)||CABANG[0];
@@ -951,7 +952,8 @@ $$("#fDaftar input[name=kategori]").forEach(r=>r.onchange=()=>setKatForm(r.value
 const HARGA_CAB={
   khl2:[["Paket 1 HP",130000],["Paket 2 HP",200000],["Paket 3 HP",250000],["Paket 4 HP",335000]],
   bhp: [["Paket 1 HP",100000],["Paket 2 HP",200000],["Paket 3 HP",300000],["Paket 4 HP",400000]],
-  bsi: [["Paket 1 HP",100000],["Paket 2 HP",200000],["Paket 3 HP",300000],["Paket 4 HP",400000]]
+  bsi: [["Paket 1 HP",100000],["Paket 2 HP",200000],["Paket 3 HP",300000],["Paket 4 HP",400000]],
+  rayona:[["Paket 1 HP",100000],["Paket 2 HP",200000],["Paket 3 HP",300000],["Paket 4 HP",400000]]
 };
 const hargaNow=()=>HARGA_CAB[cabang]||[];
 const parseRp=v=>parseInt(String(v||"").replace(/\D/g,""),10)||0;
@@ -1122,7 +1124,7 @@ function cetakVoucher(list){
   const kartu=v=>`<div class="v"><div class="h">📶 APP-NET WiFi</div><div class="p">${esc(v.paket)}</div>
     <div class="k">${esc(fmtKode(v.kode))}</div>
     <div class="i">${v.kuota>0?"Kuota "+bytes(v.kuota)+" · ":""}${v.hari?hariTxt(v.hari):"Tanpa batas waktu"} · ${v.maks_hp} HP${v.harga?" · "+rp(v.harga):""}</div>
-    <div class="u">Buka <b>${esc(url.replace(/^https?:\/\//,""))}</b> → Pelanggan → masukkan kode, lalu daftarkan MAC HP.<br>Berlaku di APP-BHP, APP-KHL2, APP-BSI. Masa aktif mulai saat HP pertama didaftarkan.</div></div>`;
+    <div class="u">Buka <b>${esc(url.replace(/^https?:\/\//,""))}</b> → Pelanggan → masukkan kode, lalu daftarkan MAC HP.<br>Berlaku di APP-BHP, APP-KHL2, APP-BSI, RAYON A BSI. Masa aktif mulai saat HP pertama didaftarkan.</div></div>`;
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Voucher APP-NET</title><style>
     body{font-family:system-ui,Segoe UI,Roboto,sans-serif;margin:10mm;color:#0f1b2d}
     .g{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm}
